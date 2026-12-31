@@ -1,7 +1,3 @@
-<%
-page_link_url = lambda search, page: f"?search={search}&page={page}" if search else f"?page={page}"
-%>
-
 <!DOCTYPE html>
 <html lang="en">
     <head>
@@ -34,6 +30,9 @@ page_link_url = lambda search, page: f"?search={search}&page={page}" if search e
                                     <input type="hidden" name="id" value="{{s.id}}" />
                                     <input type="hidden" name="search" value="{{search}}" />
                                     <input type="hidden" name="page" value="{{current_page}}" />
+                                    % if youtube_searched:
+                                        <input type="hidden" name="forceSearchYoutube" value="true" />
+                                    % end
                                     <button type="submit">▶</button>
                                 </form>
                             </span>
@@ -67,20 +66,20 @@ page_link_url = lambda search, page: f"?search={search}&page={page}" if search e
         <div class="centre top_spacing bottom_spacing">
             % if youtube_searched:
                 <span>Includes search results from YouTube</span>
-            % else:
-                <a href="{{page_link_url(search, 1) + '&forceSearchYoutube=true'}}">Include search results from YouTube</a>
+            % elif search:
+                <a href="{{songs_url(search, 1, True)}}">Include search results from YouTube</a>
             % end
         </div>
 
         <div class="centre">
             % if current_page > 1:
-                <a href="{{page_link_url(search, 1)}}">First</a>
-                <a href="{{page_link_url(search, current_page - 1)}}">Prev</a>
+                <a href="{{songs_url(search, 1, youtube_searched)}}">First</a>
+                <a href="{{songs_url(search, current_page - 1, youtube_searched)}}">Prev</a>
             % end
             <span>Page {{current_page}} / {{total_pages}}</span>
             % if current_page < total_pages:
-                <a href="{{page_link_url(search, current_page + 1)}}">Next</a>
-                <a href="{{page_link_url(search, total_pages)}}">Last</a>
+                <a href="{{songs_url(search, current_page + 1, youtube_searched)}}">Next</a>
+                <a href="{{songs_url(search, total_pages, youtube_searched)}}">Last</a>
             %end
         </div>
     </body>

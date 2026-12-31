@@ -2,6 +2,7 @@ import logging
 import math
 import queue
 from typing import NoReturn, Optional, Union
+from urllib.parse import urlencode
 
 from database import database
 from mutex import Mutex
@@ -199,11 +200,15 @@ def setup_routes(event_queue: "queue.Queue[Command]", song_queue: Mutex[SongQueu
 
 		
 	def _search_terms() -> str:
-		try:
-			return _get_str_param("search") or ""
-		except:
-			logging.exception("Could not get search terms")
-			return ""
+		return request.query.getunicode("search") or request.forms.getunicode("search") or ""
+
+	def _songs_url(search: str, page: int, include_youtube: bool) -> str:
+		params = {"page": str(page)}
+		if search:
+			params["search"] = search
+			if include_youtube:
+				params["forceSearchYoutube"] = "true"
+		return "/songs?" + urlencode(params)
 
 	def _page() -> int:
 		try:
@@ -226,9 +231,6 @@ def setup_routes(event_queue: "queue.Queue[Command]", song_queue: Mutex[SongQueu
 
 		page = _page()
 		logging.info(f"page = {page}")
-		if page < 1:
-			logging.info("Page is below 1, clamping to 1")
-			page = 1
 
 		force_search_youtube = _force_search_youtube()
 		logging.info(f"force_search_youtube = {force_search_youtube}")
@@ -239,11 +241,6 @@ def setup_routes(event_queue: "queue.Queue[Command]", song_queue: Mutex[SongQueu
 			db_songs = database.get_songs()
 
 		songs: list[Union[Song, SearchResult]] = [Song.from_db_song(s, DownloadState.Downloaded) for s in db_songs]
-		song_count = len(songs)
-
-		start = (page - 1) * SONGS_PER_PAGE
-		end = start + SONGS_PER_PAGE
-		
 		youtube_searched = False
 
 		# If we didn't find any songs (or it's been requested), also perform a search via the YouTube API
@@ -265,14 +262,12 @@ def setup_routes(event_queue: "queue.Queue[Command]", song_queue: Mutex[SongQueu
 			# Sort the songs so already-downloaded songs appear first
 			songs.sort(key=lambda s: not isinstance(s, Song))
 
-		total_pages = math.ceil(song_count / SONGS_PER_PAGE)
-		if page > total_pages:
-			page = total_pages
-			logging.info(f"Page is above max ({total_pages}), clamping to max")
-		
-		songs = songs[start:end]
-
-		return template("songs", songs=songs, search=search_terms, youtube_searched=youtube_searched, current_page=page, total_pages=total_pages)
+		# Count the merged results and clamp the page before selecting its songs.
+		total_pages = max(1, math.ceil(len(songs) / SONGS_PER_PAGE))
+		page = min(max(1, page), total_pages)
+		start = (page - 1) * SONGS_PER_PAGE
+		return template("songs", songs=songs[start:start + SONGS_PER_PAGE], search=search_terms,
+			youtube_searched=youtube_searched, current_page=page, total_pages=total_pages, songs_url=_songs_url)
 
 	@post("/songs/play")
 	def songs_play():
@@ -291,9 +286,7 @@ def setup_routes(event_queue: "queue.Queue[Command]", song_queue: Mutex[SongQueu
 			error_message = f"Play song parameters not specified or invalid: id='{song_id}'"
 			return template("error", error_message=error_message)
 
-		search = _search_terms()
-		page = _page()
-		return redirect(f"/songs?search={search}&page={page}")
+		return redirect(_songs_url(_search_terms(), _page(), _force_search_youtube()))
 
 	@post("/songs/delete")
 	def songs_delete():
@@ -312,8 +305,7 @@ def setup_routes(event_queue: "queue.Queue[Command]", song_queue: Mutex[SongQueu
 			error_message = f"Delete song parameters not specified or invalid: id='{song_id}'"
 			return template("error", error_message=error_message)
 
-		search = _search_terms()
-		return redirect(f"/songs?search={search}")
+		return redirect(_songs_url(_search_terms(), _page(), _force_search_youtube()))
 
 	@get("/login")
 	def login_page():
