@@ -324,42 +324,64 @@ class Database:
                 cursor.execute("SELECT * FROM Playlists WHERE name = ?", (playlist_id,))
             return Playlist.from_db(cursor)
         
-    def get_all_playlists(self) -> List[Playlist]:
+    def get_all_playlists(self, include_empty: bool = True) -> List[Playlist]:
         with sqlite3.connect(self.db_name) as conn:
             cursor = conn.cursor()
-            cursor.execute("SELECT * FROM Playlists")
+            if include_empty:
+                cursor.execute("SELECT * FROM Playlists")
+            else:
+                cursor.execute("SELECT * FROM Playlists WHERE playlist_id IN (SELECT playlist_id FROM PlaylistSongs)")
             return Playlist.all_from_db(cursor)
-        
-    def get_next_playlist_song(self, playlist_id: int, current_idx: int) -> Tuple[Optional[Song], bool]:
+
+    def get_playlist_songs(self, playlist_id: int) -> List[Song]:
         with sqlite3.connect(self.db_name) as conn:
-            cursor = conn.cursor()
-            
-            cursor.execute("""
-                SELECT s.*
+            return Song.all_from_db(conn.execute("""
+                SELECT s.* FROM PlaylistSongs ps
+                JOIN Songs s ON ps.song_id = s.song_id
+                WHERE ps.playlist_id = ? ORDER BY ps.idx
+            """, (playlist_id,)))
+
+    def save_playlist(self, name: str, song_ids: List[int], playlist_id: Optional[int] = None) -> int:
+        name = name.strip()
+        if not name:
+            raise ValueError("Please enter a playlist name.")
+
+        # Replace the entries in one transaction so a stale song ID cannot leave a partial playlist.
+        with sqlite3.connect(self.db_name) as conn:
+            if playlist_id is None:
+                playlist_id = self._last_row_id(conn.execute("INSERT INTO Playlists (name) VALUES (?)", (name,)))
+            else:
+                updated = conn.execute("UPDATE Playlists SET name = ? WHERE playlist_id = ?", (name, playlist_id))
+                if not updated.rowcount:
+                    raise LookupError("Playlist not found.")
+                conn.execute("DELETE FROM PlaylistSongs WHERE playlist_id = ?", (playlist_id,))
+
+            inserted = conn.executemany("""
+                INSERT INTO PlaylistSongs (playlist_id, idx, song_id)
+                SELECT ?, ?, song_id FROM Songs WHERE song_id = ?
+            """, ((playlist_id, idx, song_id) for idx, song_id in enumerate(song_ids)))
+            if inserted.rowcount != len(song_ids):
+                raise ValueError("A selected song is no longer available. Please reload the playlist.")
+            return playlist_id
+
+    def delete_playlist(self, playlist_id: int) -> None:
+        with sqlite3.connect(self.db_name) as conn:
+            conn.execute("DELETE FROM PlaylistSongs WHERE playlist_id = ?", (playlist_id,))
+            if not conn.execute("DELETE FROM Playlists WHERE playlist_id = ?", (playlist_id,)).rowcount:
+                raise LookupError("Playlist not found.")
+
+    def get_next_playlist_song(self, playlist_id: int, current_idx: int) -> Tuple[Optional[Song], int]:
+        with sqlite3.connect(self.db_name) as conn:
+            # Prefer later entries, wrapping to the first one even for a single-song playlist.
+            row = conn.execute("""
+                SELECT s.*, ps.idx
                 FROM PlaylistSongs ps
                 JOIN Songs s ON ps.song_id = s.song_id
-                WHERE ps.playlist_id = ? AND ps.idx > ?
-                ORDER BY ps.idx
+                WHERE ps.playlist_id = ?
+                ORDER BY ps.idx <= ?, ps.idx
                 LIMIT 1
-            """, (playlist_id, current_idx))
-            
-            result = Song.from_db(cursor)
-
-            back_to_start = result is None
-            if back_to_start:
-                cursor.execute("""
-                    SELECT s.*
-                    FROM PlaylistSongs ps
-                    JOIN Songs s ON ps.song_id = s.song_id
-                    WHERE ps.playlist_id = ?
-                    AND ps.idx > 0
-                    ORDER BY ps.idx
-                    LIMIT 1
-                """, (playlist_id,))
-
-                result = Song.from_db(cursor)
-
-            return (result, back_to_start)
+            """, (playlist_id, current_idx)).fetchone()
+            return (Song(*row[:-1]), row[-1]) if row else (None, -1)
         
     def get_random_playlist_song(self, playlist_id: int) -> Optional[Song]:
         with sqlite3.connect(self.db_name) as conn:

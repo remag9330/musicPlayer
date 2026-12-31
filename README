@@ -4,3 +4,9 @@ Will probably work elsewhere but I'm not guaranteeing anything
 Requires bottle, mutagen and either pygame or vlc.
 
 Might need updated typing_extensions depending on what python version is being shipped
+
+Use Manage playlists to create a playlist from downloaded songs, rename it, or
+change the selection and order. Saved playlists appear in the player once they
+contain songs. Deleting a playlist keeps the songs in your library.
+
+Run the playlist tests from the project root with python -m unittest discover -s tests.

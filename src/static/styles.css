@@ -187,6 +187,45 @@ h2:after {
   margin-bottom: 0.5em;
 }
 
+#playlist_selector {
+  max-width: 100%;
+}
+
+.playlist-link,
+#playlist-editor li {
+  border-bottom: 1px solid #ddd;
+  overflow-wrap: anywhere;
+}
+
+#playlist-editor li:not([hidden]),
+#playlist-editor li label {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  min-width: 0;
+  flex: 1;
+  padding: 0.75em 0;
+}
+
+.playlist-link {
+  display: block;
+  padding: 0.75em 0;
+}
+
+#playlist-editor li:not([hidden]) {
+  padding: 0.25em 0;
+}
+
+#playlist-editor ul {
+  list-style: none;
+  padding: 0;
+}
+
+#song-filter {
+  width: 100%;
+  height: 2.5em;
+}
+
 #error {
   background-color: rgb(175, 0, 0);
   color: white;

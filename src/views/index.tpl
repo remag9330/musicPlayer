@@ -126,10 +126,12 @@
                 <button type="submit">Change Playlist</button>
             </form>
 
+            <a href="/playlists" class="centre bottom_spacing">Manage playlists</a>
+
             <form method="POST" action="createPlaylist">
-                <label for="playlist_create_input">Create Playlist</label>
+                <label for="playlist_create_input">Import playlist</label>
                 <input id="playlist_create_input" name="url" placeholder="URL" />
-                <button type="submit">Create Playlist</button>
+                <button type="submit">Import</button>
             </form>
         </div>
     </body>

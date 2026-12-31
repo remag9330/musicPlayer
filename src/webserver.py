@@ -181,6 +181,62 @@ def setup_routes(event_queue: "queue.Queue[Command]", song_queue: Mutex[SongQueu
 
 		return redirect("/")
 
+	@get("/playlists")
+	def playlists():
+		return template("playlists", playlists=database.get_all_playlists())
+
+	@get("/playlists/new")
+	@get("/playlists/<playlist_id:int>")
+	def playlist_editor(playlist_id: Optional[int] = None):
+		playlist = None
+		selected = []
+		if playlist_id is not None:
+			if 0 < playlist_id < 2**63:
+				playlist = database.get_playlist(playlist_id)
+			if playlist is None:
+				response.status = 404
+				return template("error", error_message="Playlist not found.")
+			selected = database.get_playlist_songs(playlist_id)
+
+		selected_ids = {s.id for s in selected}
+		available = [s for s in database.get_songs() if s.id not in selected_ids]
+		available.sort(key=lambda s: s.name.casefold())
+		return template("playlist_editor", playlist=playlist, selected=selected, available=available)
+
+	@post("/playlists/new")
+	@post("/playlists/<playlist_id:int>")
+	def save_playlist(playlist_id: Optional[int] = None):
+		name = request.forms.getunicode("name", "")
+		try:
+			song_ids = [int(value) for value in request.forms.getall("song_id")]
+		except ValueError:
+			response.status = 400
+			return template("error", error_message="Invalid song selection.")
+
+		try:
+			with song_queue.acquire() as sq:
+				sq.value.save_playlist(name, song_ids, playlist_id)
+		except (ValueError, OverflowError) as error:
+			response.status = 400
+			return template("error", error_message=str(error))
+		except LookupError as error:
+			response.status = 404
+			return template("error", error_message=str(error))
+		return redirect("/playlists")
+
+	@post("/playlists/<playlist_id:int>/delete")
+	def delete_playlist(playlist_id: int):
+		if request.forms.get("confirm") != "yes":
+			response.status = 400
+			return template("error", error_message="Please confirm playlist deletion.")
+		try:
+			with song_queue.acquire() as sq:
+				sq.value.delete_playlist(playlist_id)
+		except (LookupError, OverflowError):
+			response.status = 404
+			return template("error", error_message="Playlist not found.")
+		return redirect("/playlists")
+
 	@post("/createPlaylist")
 	def createPlaylist():
 		url = ""

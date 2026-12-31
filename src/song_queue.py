@@ -78,6 +78,19 @@ class SongQueue:
 			logging.debug(f"Removing {to_remove.name} (failed to download)")
 			self.up_next.remove(to_remove)
 
+	def save_playlist(self, name: str, song_ids: "list[int]", playlist_id: Optional[int]) -> None:
+		database.save_playlist(name, song_ids, playlist_id)
+		if isinstance(self.playlist, FilePlaylist) and self.playlist.id == playlist_id:
+			if song_ids:
+				self.playlist.refresh(name.strip(), song_ids)
+			else:
+				self.playlist = self.default_all_playlist
+
+	def delete_playlist(self, playlist_id: int) -> None:
+		database.delete_playlist(playlist_id)
+		if self.playlist.id == playlist_id:
+			self.playlist = self.default_all_playlist
+
 	def change_playlist(self, id: int, shuffle: bool, user_id: Optional[int]) -> None:
 		if id == HighRatedSongsPlaylist.playlist_id:
 			# This playlist can be "different" if the user it's referring to is changed,
@@ -91,8 +104,8 @@ class SongQueue:
 			else:
 				logging.info(f"Changing playlist to {id}")
 				pl = database.get_playlist(id)
-				if pl is None:
-					logging.warning("Unknown playlist selected")
+				if pl is None or not database.get_playlist_songs(id):
+					logging.warning("Unknown or empty playlist selected")
 					return
 				self.playlist = FilePlaylist(pl.id, pl.name)
 
